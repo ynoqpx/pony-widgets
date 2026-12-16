@@ -16,7 +16,14 @@
   "version": "1.0.0",
   "name": "Часы",
   "description": "Текущее время на домашнем экране",
-  "minEngineVersion": 1
+  "minEngineVersion": 1,
+  "view": {
+    "type": "column",
+    "children": [
+      {"type": "text", "text": "Местное время", "color": "accent"},
+      {"type": "clock", "size": 36, "bold": true}
+    ]
+  }
 }
 ```
 
@@ -28,4 +35,6 @@ python3 tools/build_catalog.py --output dist
 
 После отправки изменений в `main` откройте [Actions](https://github.com/ynoqpx/pony-widgets/actions). Сборка проверяет метаданные и пути, собирает ZIP для каждой версии и записывает относительный URL, размер и SHA-256 в `index.json`. Для обновления содержимого виджета создайте каталог новой версии.
 
-Этот репозиторий задаёт формат публикации и доставки. Поля отрисовки и действий виджета будут определены в движке Pony Launcher.
+Движок v1 поддерживает `row`, `column`, `text`, местные `clock` и `date`, `battery` и `space`. Палитра `style` содержит цвета `background`, `foreground`, `accent` в формате `#RRGGBB`. Пример рабочего пакета находится в [widgets/clock/1.0.0](widgets/clock/1.0.0/widget.json).
+
+На телефоне черновик можно выпустить из песочницы Pony. В настройках ключей автора укажите fine-grained GitHub token аккаунта `ynoqpx`, выданный на этот репозиторий с доступом **Contents: Read and write**. Кнопка публикации создаёт новый файл версии в `main` и запускает тот же GitHub Actions.

@@ -10,7 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
-VERSION = re.compile(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}")
+VERSION = re.compile(r"(?:0|[1-9][0-9]{0,7})(?:\.(?:0|[1-9][0-9]{0,7})){2}")
+COLOR = re.compile(r"#[a-fA-F0-9]{6}")
 
 
 def directories(root):
@@ -37,13 +38,64 @@ def widget_manifest(release, widget_id):
         raise ValueError(f"{relative}: expected schemaVersion 1")
     if data.get("id") != widget_id or data.get("version") != version:
         raise ValueError(f"{relative}: ID and version must match their directories")
-    for field in ("name", "description"):
-        if not isinstance(data.get(field), str) or not data[field].strip():
-            raise ValueError(f"{relative}: {field} must be a nonempty string")
+
+    for field, limit in (("name", 64), ("description", 320)):
+        value = data.get(field)
+        if not isinstance(value, str) or not value.strip() or len(value) > limit:
+            raise ValueError(f"{relative}: invalid {field}")
+    try:
+        validate_design(data)
+    except ValueError as error:
+        raise ValueError(f"{relative}: {error}") from error
     engine = data.get("minEngineVersion", 1)
     if type(engine) is not int or engine < 1:
         raise ValueError(f"{relative}: minEngineVersion must be a positive integer")
     return data, engine
+
+
+def validate_design(data):
+    style = data.get("style", {})
+    if not isinstance(style, dict) or any(
+        not isinstance(style[key], str) or not COLOR.fullmatch(style[key])
+        for key in ("background", "foreground", "accent") if key in style
+    ):
+        raise ValueError("style colors must use #RRGGBB")
+    total = 0
+
+    def visit(node, depth):
+        nonlocal total
+        total += 1
+        if depth > 5 or total > 28 or not isinstance(node, dict):
+            raise ValueError("invalid widget tree")
+        kind = node.get("type")
+        if kind not in ("row", "column", "text", "clock", "date", "battery", "space"):
+            raise ValueError("unknown widget element")
+        shade = node.get("color", "foreground")
+        if not isinstance(shade, str) or shade not in ("foreground", "accent") and not COLOR.fullmatch(shade):
+            raise ValueError("unknown widget color")
+        size = node.get("size", 16)
+        if type(size) is not int or not 10 <= size <= 42:
+            raise ValueError("text size must be between 10 and 42")
+        if kind == "text":
+            value = node.get("text")
+            if not isinstance(value, str) or not value.strip() or len(value) > 200:
+                raise ValueError("invalid text element")
+        if kind == "space":
+            gap = node.get("dp", 6)
+            if type(gap) is not int or not 0 <= gap <= 32:
+                raise ValueError("space must be between 0 and 32")
+        if kind == "clock" and node.get("format", "short") not in ("short", "seconds"):
+            raise ValueError("unknown clock format")
+        if kind in ("row", "column"):
+            children = node.get("children")
+            if not isinstance(children, list) or not 1 <= len(children) <= 8:
+                raise ValueError("row and column expect one to eight children")
+            if node.get("align", "start") not in ("start", "center", "end"):
+                raise ValueError("unknown alignment")
+            for child in children:
+                visit(child, depth + 1)
+
+    visit(data.get("view"), 0)
 
 
 def write_release(release, widget_id, output):
@@ -111,7 +163,8 @@ def build(output):
     output.mkdir(parents=True, exist_ok=True)
     widgets = []
     for widget in directories(ROOT / "widgets"):
-        if not ID.fullmatch(widget.name):
+        if (not ID.fullmatch(widget.name) or len(widget.name) > 48
+                or re.fullmatch(r"draft-[a-f0-9]{8}", widget.name)):
             raise ValueError(f"Invalid widget ID: {widget.name}")
         releases = list(directories(widget))
         if not releases:

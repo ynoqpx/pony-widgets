@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "minEngineVersion": 1,
+  "id": "clock",
+  "version": "1.0.0",
+  "name": "Часы",
+  "description": "Местное время и дата в цветах Pony Launcher.",
+  "style": {
+    "background": "#1C2426",
+    "foreground": "#EBF2F1",
+    "accent": "#A8E6CF"
+  },
+  "view": {
+    "type": "column",
+    "children": [
+      {"type": "text", "text": "МЕСТНОЕ ВРЕМЯ", "size": 10, "color": "accent", "bold": true},
+      {"type": "clock", "size": 36, "bold": true},
+      {"type": "date", "size": 13, "color": "accent"}
+    ]
+  }
+}

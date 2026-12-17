@@ -44,12 +44,12 @@ def widget_manifest(release, widget_id):
         if not isinstance(value, str) or not value.strip() or len(value) > limit:
             raise ValueError(f"{relative}: invalid {field}")
     try:
-        validate_design(data)
+        required = validate_design(data)
     except ValueError as error:
         raise ValueError(f"{relative}: {error}") from error
     engine = data.get("minEngineVersion", 1)
-    if type(engine) is not int or engine < 1:
-        raise ValueError(f"{relative}: minEngineVersion must be a positive integer")
+    if type(engine) is not int or engine < required:
+        raise ValueError(f"{relative}: minEngineVersion must be at least {required}")
     return data, engine
 
 
@@ -60,15 +60,19 @@ def validate_design(data):
         for key in ("background", "foreground", "accent") if key in style
     ):
         raise ValueError("style colors must use #RRGGBB")
+    surface = data.get("surface", "tile")
+    if surface not in ("tile", "app", "panel"):
+        raise ValueError("unknown surface")
     total = 0
+    required = 1 if surface == "tile" else 2
 
     def visit(node, depth):
-        nonlocal total
+        nonlocal total, required
         total += 1
         if depth > 5 or total > 28 or not isinstance(node, dict):
             raise ValueError("invalid widget tree")
         kind = node.get("type")
-        if kind not in ("row", "column", "text", "clock", "date", "battery", "space"):
+        if kind not in ("row", "column", "text", "clock", "date", "battery", "space", "button", "progress"):
             raise ValueError("unknown widget element")
         shade = node.get("color", "foreground")
         if not isinstance(shade, str) or shade not in ("foreground", "accent") and not COLOR.fullmatch(shade):
@@ -76,10 +80,19 @@ def validate_design(data):
         size = node.get("size", 16)
         if type(size) is not int or not 10 <= size <= 42:
             raise ValueError("text size must be between 10 and 42")
-        if kind == "text":
+        if kind in ("text", "button"):
             value = node.get("text")
             if not isinstance(value, str) or not value.strip() or len(value) > 200:
                 raise ValueError("invalid text element")
+        if kind == "button":
+            required = 2
+            if node.get("action") not in ("arch", "files", "store"):
+                raise ValueError("unknown button action")
+        if kind == "progress":
+            required = 2
+            value = node.get("value")
+            if node.get("source") != "battery" and (type(value) is not int or not 0 <= value <= 100):
+                raise ValueError("progress expects value 0–100 or source battery")
         if kind == "space":
             gap = node.get("dp", 6)
             if type(gap) is not int or not 0 <= gap <= 32:
@@ -96,6 +109,7 @@ def validate_design(data):
                 visit(child, depth + 1)
 
     visit(data.get("view"), 0)
+    return required
 
 
 def write_release(release, widget_id, output):
